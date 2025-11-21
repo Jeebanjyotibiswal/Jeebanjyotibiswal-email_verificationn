@@ -4,11 +4,10 @@ from django.contrib import messages
 from django.core.mail import EmailMessage
 from django.utils import timezone
 import random
-from .models import EmailOTP
 
-# ---------------------------------------------
+# ----------------------------------------------------
 # SEND OTP EMAIL
-# ---------------------------------------------
+# ----------------------------------------------------
 def send_otp_email(email, otp):
     email_message = EmailMessage(
         "Your OTP Verification Code",
@@ -17,18 +16,18 @@ def send_otp_email(email, otp):
     )
     email_message.send()
 
-# ---------------------------------------------
+# ----------------------------------------------------
 # REGISTER + OTP VERIFY LOGIC
-# ---------------------------------------------
+# ----------------------------------------------------
 def register(request):
     context = {}
 
     if request.method == "POST":
         action = request.POST.get("action")
 
-        # ------------------------------------
+        # -------------------------------
         # 1️⃣ REGISTER FORM SUBMITTED
-        # ------------------------------------
+        # -------------------------------
         if action == "register":
             username = request.POST["username"]
             email = request.POST["email"]
@@ -40,7 +39,7 @@ def register(request):
             elif User.objects.filter(email=email).exists():
                 messages.error(request, "Email already registered!")
             else:
-                # DO NOT CREATE USER YET — WE WAIT FOR OTP
+                # SAVE TEMPORARILY IN SESSION
                 request.session["reg_username"] = username
                 request.session["reg_email"] = email
                 request.session["reg_password"] = password
@@ -56,9 +55,9 @@ def register(request):
 
                 context = {"email": email, "show_otp": True}
 
-        # ------------------------------------
-        # 2️⃣ VERIFY OTP SUBMITTED
-        # ------------------------------------
+        # -------------------------------
+        # 2️⃣ VERIFY OTP
+        # -------------------------------
         elif action == "verify_otp":
             email = request.POST["email"]
             entered_otp = request.POST["otp"]
@@ -70,15 +69,16 @@ def register(request):
                 messages.error(request, "Session expired, please register again.")
                 return redirect("register")
 
-            # CHECK OTP EXPIRY (5 minutes)
+            # CHECK EXPIRY (5 mins)
             if timezone.now().timestamp() - otp_time > 300:
                 messages.error(request, "OTP expired! Please request a new OTP.")
                 context = {"email": email, "show_otp": True}
                 return render(request, "register_otp.html", context)
 
-            # MATCH OTP
+            # OTP MATCH
             if entered_otp == session_otp:
-                # NOW CREATE USER
+
+                # CREATE USER NOW
                 user = User.objects.create_user(
                     username=request.session["reg_username"],
                     email=email,
@@ -90,16 +90,18 @@ def register(request):
                 for key in ["reg_username", "reg_email", "reg_password", "reg_otp", "otp_time"]:
                     request.session.pop(key, None)
 
-                messages.success(request, "Email verified successfully! You can now login.")
-                return redirect("login")
+                messages.success(request, "Email verified successfully!")
+
+                # Redirect to Welcome Page
+                return redirect("welcome")
 
             else:
                 messages.error(request, "Incorrect OTP")
                 context = {"email": email, "show_otp": True}
 
-        # ------------------------------------
+        # -------------------------------
         # 3️⃣ RESEND OTP
-        # ------------------------------------
+        # -------------------------------
         elif action == "resend_otp":
             email = request.POST["email"]
 
@@ -107,7 +109,6 @@ def register(request):
                 messages.error(request, "Session expired, please register again.")
                 return redirect("register")
 
-            # NEW OTP
             otp = str(random.randint(100000, 999999))
             request.session["reg_otp"] = otp
             request.session["otp_time"] = timezone.now().timestamp()
@@ -117,3 +118,9 @@ def register(request):
             context = {"email": email, "show_otp": True}
 
     return render(request, "register_otp.html", context)
+
+# ----------------------------------------------------
+# WELCOME PAGE VIEW
+# ----------------------------------------------------
+def welcome(request):
+    return render(request, "welcome.html")
